@@ -5,6 +5,7 @@
   var KEY = "mixviu-theme";
   var PAPER = { light: "#f5f0e6", dark: "#1e1b18" };
   var root = document.documentElement;
+  var fadeTimer = 0;
 
   function stored() {
     try {
@@ -54,7 +55,11 @@
        OS theme change can't override it (Astra review, 2026-11-30). The system theme
        applies only while nothing has been chosen. */
     save(next);
+    /* Cross-fade the colours for this switch only (site.css, "motion"). */
+    root.classList.add("theme-fade");
     apply(next);
+    window.clearTimeout(fadeTimer);
+    fadeTimer = window.setTimeout(function () { root.classList.remove("theme-fade"); }, 450);
   });
   document.addEventListener("DOMContentLoaded", paint);
   if (window.matchMedia) {

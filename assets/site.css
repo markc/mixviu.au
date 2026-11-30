@@ -257,7 +257,8 @@ h1 { font-weight: 700; font-stretch: 78%; font-size: clamp(42px, 6.4vw, 88px); }
 .foot a { color: var(--foot-ink); text-decoration-color: var(--foot-label); }
 .foot a:hover { color: #ffffff; text-decoration-color: #ffffff; }
 .foot :focus-visible { outline-color: var(--foot-label); }
-.fine { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 28px; padding-top: 22px; font: 400 12.5px/1.6 var(--mono); color: var(--foot-2); }
+.foot .fine { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 28px; padding-top: 22px; max-width: none; font: 400 12.5px/1.6 var(--mono); color: var(--foot-2); }
+.fine span:last-child { margin-left: auto; text-align: right; }
 
 /* ---------- small screens ---------- */
 @media (max-width: 1020px) {
@@ -289,5 +290,77 @@ h1 { font-weight: 700; font-stretch: 78%; font-size: clamp(42px, 6.4vw, 88px); }
   .items li, .card-sheet div { padding-left: 0 !important; padding-right: 0; border-right: 0 !important; }
   .plates { grid-template-columns: 1fr; }
   .foot-grid { grid-template-columns: 1fr; }
+  .fine span:last-child { margin-left: 0; text-align: left; }
   .callout { font-size: 17px; padding: 20px; }
+}
+
+/* ---------- motion ----------
+   Everything here is inside prefers-reduced-motion: no-preference, so visitors who ask
+   for reduced motion get the still page. Movement is opacity and transform only; hovers
+   also ease colour. Nothing is hidden unless JavaScript is running: the load-in needs
+   html.js (theme.js), and .rv is only ever added by motion.js, to elements that are
+   below the fold when it starts. */
+@media (prefers-reduced-motion: no-preference) {
+  /* hovers */
+  a, .btn, .theme-toggle, .plate, .sheet .tot, .items li::before {
+    transition: color .18s ease, background-color .18s ease, border-color .18s ease, text-decoration-color .18s ease, transform .22s cubic-bezier(.2, .7, .2, 1);
+  }
+  .btn:hover { transform: translateY(-1px); }
+  .btn:active { transform: translateY(0) scale(.98); }
+  .plate:hover { transform: translateY(-4px); border-color: var(--green); }
+  .sheet tbody tr:hover .tot { color: var(--green); }
+  .theme-toggle svg { transition: transform .5s cubic-bezier(.2, .7, .2, 1); }
+  :root[data-theme="dark"] .theme-toggle svg { transform: rotate(180deg); }
+  .theme-toggle:active { transform: scale(.92); }
+
+  /* the colours cross-fade when the theme is switched (theme.js sets this for a moment) */
+  /* Longhands, and opacity/transform kept at the reveal timings, so a switch mid-reveal
+     doesn't snap .rv elements; transition-delay is left alone so the stagger survives
+     (Astra review, 2026-11-30). */
+  .theme-fade, .theme-fade *, .theme-fade *::before, .theme-fade *::after {
+    transition-property: background-color, color, border-color, text-decoration-color, opacity, transform !important;
+    transition-duration: .35s, .35s, .35s, .35s, .6s, .6s !important;
+    transition-timing-function: ease, ease, ease, ease, ease, cubic-bezier(.2, .7, .2, 1) !important;
+  }
+
+  /* load-in: the top of each page arrives in reading order */
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  @keyframes settle { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+  .js .hero .kick, .js .hero h1, .js .hero .lede, .js .hero .actions, .js .specs div,
+  .js .page-top .kick, .js .page-top h1, .js .page-top .lede {
+    animation: rise .7s cubic-bezier(.2, .7, .2, 1) both;
+  }
+  .js .hero h1, .js .page-top h1 { animation-delay: .08s; }
+  .js .hero .lede, .js .page-top .lede { animation-delay: .18s; }
+  .js .hero .actions { animation-delay: .28s; }
+  .js .hero-art { animation: settle .9s cubic-bezier(.2, .7, .2, 1) .15s both; }
+  .js .specs div:nth-child(1) { animation-delay: .40s; }
+  .js .specs div:nth-child(2) { animation-delay: .46s; }
+  .js .specs div:nth-child(3) { animation-delay: .52s; }
+  .js .specs div:nth-child(4) { animation-delay: .58s; }
+  .js .specs div:nth-child(5) { animation-delay: .64s; }
+  .js .specs div:nth-child(6) { animation-delay: .70s; }
+
+  /* the cyclops blinks now and then; the header one blinks once when pointed at */
+  @keyframes blink { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(.08); } }
+  @keyframes blink-idle { 0%, 95%, 100% { transform: scaleY(1); } 97.5% { transform: scaleY(.08); } }
+  .eye { transform-box: fill-box; transform-origin: center; }
+  .hero-mark .eye { animation: blink-idle 8s ease-in-out 2s infinite; }
+  .brand:hover .eye { animation: blink .3s ease-in-out 1; }
+
+  /* scroll reveals (motion.js): fade and rise, staggered within a group */
+  .js .rv { opacity: 0; transform: translateY(16px); transition: opacity .6s ease, transform .6s cubic-bezier(.2, .7, .2, 1); }
+  .js .rv.in { opacity: 1; transform: none; }
+  .js .rv.d1 { transition-delay: .07s; }
+  .js .rv.d2 { transition-delay: .14s; }
+  .js .rv.d3 { transition-delay: .21s; }
+  .js .rv.d4 { transition-delay: .28s; }
+  .js .rv.d5 { transition-delay: .35s; }
+  /* the rivets go in after the plate lands */
+  @keyframes rivet { from { opacity: 0; transform: scale(0); } 70% { transform: scale(1.5); } to { opacity: 1; transform: scale(1); } }
+  .js .plate.rv.in::before { animation: rivet .4s ease-out .55s both; }
+  .js .plate.rv.in::after { animation: rivet .4s ease-out .7s both; }
+}
+@media print {
+  .rv { opacity: 1 !important; transform: none !important; }
 }

@@ -7,7 +7,7 @@ MixViu webd on mmc. (mixviu.ai is the open-source project; this is hosting on it
 | Path | What |
 |---|---|
 | `build.mix` | The generator and all page copy. Writes `dist/`. Plan prices are checked against renta.net's. |
-| `assets/` | `site.css`, `theme.js` and self-hosted fonts (Archivo, IBM Plex Mono; OFL, licences beside them). Published under `/au/` (webd owns `/assets/`). |
+| `assets/` | `site.css`, `theme.js`, `motion.js` and self-hosted fonts (Archivo, IBM Plex Mono; OFL, licences beside them). Published under `/au/` (webd owns `/assets/`). |
 | `static/` | Copied to the web root: `favicon.svg`, `robots.txt`, `ai.txt`. |
 | `deploy.mix` | Build, rsync `dist/` to the server, smoke-test every page. Run it from a host with rsync (cos). |
 | `serve.mix` | Local preview on http://127.0.0.1:8096. |
@@ -22,12 +22,17 @@ mix deploy.mix                     # publish
 A printed spec sheet, deliberately unlike mixviu.ai: warm paper, soft brown-black ink,
 fine rules, a eucalypt green for labels and the footer, and one signal red kept for the
 brand and the main button; plans as equipment rating plates. No inline styles or
-scripts (the vhost sends a strict CSP), no gradients, shadows, glows or scroll
-animation. The theme follows the system; the header button switches light/dark and
-remembers the choice (`assets/theme.js`, the only JavaScript, loaded blocking in
-`<head>` so there is no flash). Without JavaScript the button is hidden and the system
-theme applies. The dark tokens appear twice in `site.css` (system dark, chosen dark):
-change both together.
+scripts (the vhost sends a strict CSP), no gradients, shadows or glows. The theme
+follows the system; the header button switches light/dark and remembers the choice
+(`assets/theme.js`, loaded blocking in `<head>` so there is no flash). Without
+JavaScript the button is hidden and the system theme applies. The dark tokens appear
+twice in `site.css` (system dark, chosen dark): change both together.
+
+Motion (the "motion" block at the end of `site.css`, plus `assets/motion.js`, deferred):
+a load-in for the top of each page, fade-and-rise reveals on scroll, eased hovers, a
+colour cross-fade on theme switch and an occasional cyclops blink. Opacity and
+transform only, all of it off under `prefers-reduced-motion`. `motion.js` hides only
+what is below the fold when it starts, so without it nothing is ever hidden.
 
 The Alien Cyclops mascot is from `mixviu/mixviu` `share/brand/logos/alien-cyclops.svg`
 (MIT OR Apache-2.0).
