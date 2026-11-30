@@ -4,7 +4,8 @@
 --   mix build.mix          writes ./dist
 -- Page copy lives here; assets/ (css, fonts) is published under /au/ because webd
 -- serves its own shared files at /assets/; static/ is copied to the web root.
--- No JavaScript, no inline scripts or styles: the vhost sends a strict CSP.
+-- No inline scripts or styles: the vhost sends a strict CSP. The only JavaScript is
+-- assets/theme.js (the light/dark switch), loaded as a file.
 -- Prices and plan facts match renta.net (the same RentaNet product); change both together.
 
 $root = dirname(realpath(script_path()))
@@ -21,6 +22,7 @@ remove_dir($dist)
 copy_tree($root .. "/static", $dist)
 copy_tree($root .. "/assets", $dist .. "/au")
 $vcss = left(hash_file($root .. "/assets/site.css"), 10)
+$vjs = left(hash_file($root .. "/assets/theme.js"), 10)
 $urls = []
 
 -- ---------------------------------------------------------------- the mascot
@@ -96,7 +98,9 @@ fn layout($o)
 <meta name="description" content="${desc}">
 <link rel="canonical" href="${canon}">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#ece8dd">
+<meta name="theme-color" content="#f5f0e6" media="(prefers-color-scheme: light)" data-scheme="light">
+<meta name="theme-color" content="#1e1b18" media="(prefers-color-scheme: dark)" data-scheme="dark">
+<script src="/au/theme.js?v=${vjs}"></script>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="prefetch" href="/ai.txt">
 <link rel="preload" href="/au/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
@@ -116,6 +120,7 @@ fn layout($o)
 <nav aria-label="Main">
 ${nav}
 </nav>
+<button class="theme-toggle" type="button" aria-label="Switch between light and dark theme" title="Light or dark theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></button>
 </div>
 </header>
 <main id="main">
