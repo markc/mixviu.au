@@ -1,0 +1,426 @@
+#!/opt/mix/bin/mix
+-- version: 1.0.0
+-- Static site generator for mixviu.au: Australian hosting on MixViu, provided by RentaNet.
+--   mix build.mix          writes ./dist
+-- Page copy lives here; assets/ (css, fonts) is published under /au/ because webd
+-- serves its own shared files at /assets/; static/ is copied to the web root.
+-- No JavaScript, no inline scripts or styles: the vhost sends a strict CSP.
+-- Prices and plan facts match renta.net (the same RentaNet product); change both together.
+
+$root = dirname(realpath(script_path()))
+$dist = $root .. "/dist"
+$site = "https://mixviu.au"
+$mail = "mc@mixviu.au"
+$mailto = "mailto:mc@mixviu.au"
+$phone = "0419 530 037"
+$abn_url = "https://www.abr.business.gov.au/SearchByAbn.aspx?SearchText=69851855459"
+$year = date_format(time(), "%Y")
+$today = date_format(time(), "%Y-%m-%d")
+
+remove_dir($dist)
+copy_tree($root .. "/static", $dist)
+copy_tree($root .. "/assets", $dist .. "/au")
+$vcss = left(hash_file($root .. "/assets/site.css"), 10)
+$urls = []
+
+-- ---------------------------------------------------------------- the mascot
+-- Alien Cyclops, the MixViu mascot: mixviu/mixviu share/brand/logos/alien-cyclops.svg
+-- (MIT OR Apache-2.0, (c) 2026 Mark Constable). Same geometry; $cls sizes it in CSS.
+fn cyclops($cls, $label)
+  $aria = if $label == "" then "aria-hidden=\"true\"" else "role=\"img\" aria-label=\"" .. $label .. "\"" end
+  return "<svg class=\"" .. $cls .. "\" viewBox=\"0 0 512 512\" " .. $aria .. "><g transform=\"translate(256 256) scale(1.3) translate(-256 -256)\"><path d=\"M320.00 382.76A142 142 0 1 0 192.00 382.76\" fill=\"none\" stroke=\"#000\" stroke-width=\"74.15\" stroke-linecap=\"round\"/><path d=\"M320.00 382.76A142 142 0 1 0 192.00 382.76\" fill=\"none\" stroke=\"#fff\" stroke-width=\"68\" stroke-linecap=\"round\"/><circle cx=\"256\" cy=\"256\" r=\"49.08\" fill=\"#000\"/><circle cx=\"256\" cy=\"256\" r=\"46\" fill=\"#f00\"/></g></svg>"
+end
+
+-- ---------------------------------------------------------------- plans
+-- One formula: A$19 a year base plus A$20 a year per unit (1 vCPU, 1 GB memory or 10 GB NVMe).
+$plans = [
+  {name: "Lite", code: "MV-L", cpu: 1, ram: 1, disk: 10, note: "A first site and its mail."},
+  {name: "Standard", code: "MV-S", cpu: 2, ram: 2, disk: 20, note: "A small business, comfortably."},
+  {name: "Plus", code: "MV-P", cpu: 3, ram: 4, disk: 40, note: "Busier sites and bigger mailboxes."},
+  {name: "Max", code: "MV-X", cpu: 4, ram: 8, disk: 80, note: "Several sites and all their mail."}
+]
+$expect = {Lite: 79, Standard: 139, Plus: 239, Max: 419}
+for $i = 0 to len($plans) - 1
+  $p = $plans[$i]
+  $u = $p.cpu + $p.ram + $p.disk / 10
+  $price = 19 + 20 * $u
+  -- Guard: the formula must give renta.net's published prices.
+  if $price != $expect[$p.name] then raise("PRICE", $p.name .. " gives " .. to_string($price)) end
+  $plans[$i].units = $u
+  $plans[$i].price = $price
+end
+
+fn plate($p)
+  $h = <<EOF
+<article class="plate">
+<header><span class="code">${p.code}</span><span class="rated">Annual plan</span></header>
+<h3>${p.name}</h3>
+<dl>
+<div><dt>vCPU</dt><dd>${p.cpu}</dd></div>
+<div><dt>Memory</dt><dd>${p.ram} GB</dd></div>
+<div><dt>NVMe</dt><dd>${p.disk} GB</dd></div>
+<div><dt>Units</dt><dd>${p.units}</dd></div>
+</dl>
+<p class="price"><span class="cur">A&#36;</span>${p.price}<span class="per">/year</span></p>
+<p class="note">${p.note}</p>
+</article>
+EOF
+  return $h
+end
+
+$plates = join(map($plans, fn($p) = plate($p)), "\n")
+
+-- ---------------------------------------------------------------- layout
+fn nav_html($path)
+  $items = [["/", "01", "Hosting"], ["/plans/", "02", "Plans"], ["/platform/", "03", "Platform"], ["/contact/", "04", "Contact"]]
+  $out = []
+  for $it in $items
+    $cur = if $path == $it[0] then " aria-current=\"page\"" else "" end
+    push($out, "<a href=\"" .. $it[0] .. "\"" .. $cur .. "><span>" .. $it[1] .. "</span>" .. $it[2] .. "</a>")
+  end
+  return join($out, "\n")
+end
+
+fn layout($o)
+  $nav = nav_html($o.path)
+  $canon = $site .. $o.path
+  $desc = html_escape($o.desc)
+  $logo = cyclops("logo", "")
+  $h = <<EOF
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${o.title}</title>
+<meta name="description" content="${desc}">
+<link rel="canonical" href="${canon}">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ece8dd">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="prefetch" href="/ai.txt">
+<link rel="preload" href="/au/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/au/site.css?v=${vcss}">
+<meta property="og:site_name" content="mixviu.au">
+<meta property="og:type" content="website">
+<meta property="og:title" content="${o.title}">
+<meta property="og:description" content="${desc}">
+<meta property="og:url" content="${canon}">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="strip"><div class="wrap"><span>mixviu.au</span><span>Australian hosting on MixViu</span><span>Provided by RentaNet, since 1998</span><span>Gold Coast, Queensland</span></div></div>
+<header class="mast">
+<div class="wrap">
+<a class="brand" href="/" aria-label="mixviu.au home">${logo}<span>mixviu<b>.au</b></span></a>
+<nav aria-label="Main">
+${nav}
+</nav>
+</div>
+</header>
+<main id="main">
+${o.body}
+</main>
+<footer class="foot">
+<div class="wrap">
+<div class="foot-grid">
+<div class="foot-mark">
+<p class="word">mixviu<b>.au</b></p>
+<p>Hosting on MixViu, in Australia. Run by people who have looked after Linux servers since the 1990s.</p>
+</div>
+<div>
+<h2>Pages</h2>
+<ul>
+<li><a href="/">Hosting</a></li>
+<li><a href="/plans/">Plans</a></li>
+<li><a href="/platform/">Platform</a></li>
+<li><a href="/contact/">Contact</a></li>
+</ul>
+</div>
+<div>
+<h2>Family</h2>
+<ul>
+<li><a href="https://mixviu.ai">mixviu.ai</a>: the open-source project</li>
+<li><a href="https://renta.net">renta.net</a>: RentaNet hosting</li>
+<li><a href="https://motd.com">motd.com</a>: AI by email</li>
+</ul>
+</div>
+<div>
+<h2>Contact</h2>
+<ul>
+<li><a href="${mailto}">${mail}</a></li>
+<li>${phone}</li>
+<li>10am to 6pm AEST, 7 days</li>
+</ul>
+</div>
+</div>
+<p class="fine"><span>&copy; ${year} RentaNet, <a href="${abn_url}" rel="noreferrer noopener">ABN 69 851 855 459</a>. Prices in AUD; RentaNet is not registered for GST.</span><span>Served by MixViu webd. Described for AI in <a href="/ai.txt">ai.txt</a> (<a href="https://aitxt.ing">aitxt.ing</a>).</span></p>
+</div>
+</footer>
+</body>
+</html>
+EOF
+  return $h
+end
+
+fn write_page($path, $o)
+  $o.path = $path
+  $file = $dist .. $path .. "index.html"
+  mkdir(dirname($file))
+  write_file($file, layout($o))
+  push($urls, $path)
+end
+
+fn section_head($num, $kicker, $title)
+  return "<div class=\"sec-head\"><p class=\"num\">" .. $num .. "</p><p class=\"kick\">" .. $kicker .. "</p><h2>" .. $title .. "</h2></div>"
+end
+
+-- ---------------------------------------------------------------- home
+$big = cyclops("hero-mark", "Alien Cyclops, the MixViu mascot")
+$h1 = section_head("01", "What you get", "Everything a small business needs online, in one container.")
+$h2 = section_head("02", "Plans", "Four sizes. One formula.")
+$h3 = section_head("03", "Why MixViu", "We host on the platform we build.")
+$h4 = section_head("04", "Who runs it", "A Linux business that answers its email.")
+$body = <<EOF
+<section class="hero">
+<div class="wrap hero-grid">
+<div class="hero-copy">
+<p class="kick">Managed hosting &middot; Australia</p>
+<h1>Australian hosting, run on MixViu.</h1>
+<p class="lede">Your own Linux container on Proxmox VE, with mail, web and DNS served by the MixViu stack. Built and looked after in Australia by RentaNet, a Linux hosting business since 1998.</p>
+<p class="actions"><a class="btn" href="/plans/">See the plans</a><a class="btn ghost" href="${mailto}">${mail}</a></p>
+</div>
+<div class="hero-art">${big}</div>
+</div>
+<div class="wrap">
+<dl class="specs">
+<div><dt>Platform</dt><dd>Proxmox VE containers</dd></div>
+<div><dt>Stack</dt><dd>MixViu: mail, web, DNS</dd></div>
+<div><dt>Storage</dt><dd>NVMe</dd></div>
+<div><dt>Backups</dt><dd>Daily</dd></div>
+<div><dt>From</dt><dd>A&#36;79 a year</dd></div>
+<div><dt>Operator</dt><dd>RentaNet, since 1998</dd></div>
+</dl>
+</div>
+</section>
+
+<section class="sec">
+<div class="wrap">
+${h1}
+<ol class="items">
+<li><h3>Your own container</h3><p>A Proxmox VE container with its own vCPU, memory and NVMe storage. Not a slice of a shared account.</p></li>
+<li><h3>Mail</h3><p>SMTP, IMAP and JMAP from MixViu's mail service, with SPF, DKIM and DMARC set up properly from day one.</p></li>
+<li><h3>Web</h3><p>HTTPS websites, static or application, with certificates renewed for you.</p></li>
+<li><h3>DNS</h3><p>DNS hosting for your domains, and help getting the records right.</p></li>
+<li><h3>Looked after</h3><p>OS updates, security patches, certificate renewals, monitoring and daily backups. Routine, not extra.</p></li>
+<li><h3>A person</h3><p>Write to ${mail} and a Linux engineer reads it. Quick questions are free.</p></li>
+</ol>
+</div>
+</section>
+
+<section class="sec band">
+<div class="wrap">
+${h2}
+<div class="plates">
+${plates}
+</div>
+<p class="after">Annual prices in Australian dollars, with no GST. Need more? Add one vCPU, 1 GB of memory or 10 GB of NVMe for A&#36;20 a year each. <a href="/plans/">How the prices work</a>.</p>
+</div>
+</section>
+
+<section class="sec">
+<div class="wrap split">
+${h3}
+<div class="prose">
+<p>MixViu is an open-source operating environment for Linux in which people and AI agents use the same surfaces. Its mail, web and DNS services are one program, configured as data and driven through one message bus.</p>
+<p>It already serves our own sites: <a href="https://mixviu.ai">mixviu.ai</a>, <a href="https://renta.net">renta.net</a>, <a href="https://motd.com">motd.com</a> and this one. Your container runs the same services, kept current the same way.</p>
+<p>Routine work is done with AI-assisted tools, through the same commands a person would use, under the supervision of an experienced Linux engineer. <a href="/platform/">How the platform fits together</a>.</p>
+</div>
+</div>
+</section>
+
+<section class="sec">
+<div class="wrap split">
+${h4}
+<div class="prose">
+<p>mixviu.au is provided by <a href="https://renta.net">RentaNet</a>, an independent Australian hosting business on the Gold Coast, online since 1998. The same person who builds MixViu looks after the servers.</p>
+<p>No call centre and no ticket queue. Email <a href="${mailto}">${mail}</a> or call ${phone}, 10am to 6pm AEST, seven days.</p>
+</div>
+</div>
+</section>
+EOF
+write_page("/", {title: "mixviu.au: Australian hosting on MixViu",
+  desc: "Managed Linux containers on Proxmox VE with mail, web and DNS on the MixViu stack, from A$79 a year. Provided by RentaNet, Australian hosting since 1998.",
+  body: $body})
+
+-- ---------------------------------------------------------------- plans
+$rows = join(map($plans, fn($p) = "<tr><th scope=\"row\">" .. $p.name .. "</th><td>" .. to_string($p.cpu) .. "</td><td>" .. to_string($p.ram) .. "</td><td>" .. to_string($p.disk / 10) .. "</td><td>" .. to_string($p.units) .. "</td><td>19 + 20 &times; " .. to_string($p.units) .. "</td><td class=\"tot\">" .. to_string($p.price) .. "</td></tr>"), "\n")
+$p1 = section_head("02.1", "The formula", "A&#36;19 a year, plus A&#36;20 a unit.")
+$p2 = section_head("02.2", "Included", "Part of every plan.")
+$p3 = section_head("02.3", "By the hour or by quote", "When you need more than routine.")
+$body = <<EOF
+<section class="page-top">
+<div class="wrap">
+<p class="kick">02 &middot; Plans</p>
+<h1>Plans</h1>
+<p class="lede">Four container sizes built from one formula, billed yearly in Australian dollars. RentaNet is not registered for GST, so there is no GST on top.</p>
+</div>
+</section>
+
+<section class="sec band">
+<div class="wrap">
+<div class="plates">
+${plates}
+</div>
+</div>
+</section>
+
+<section class="sec">
+<div class="wrap">
+${p1}
+<p class="prose narrow">A unit is 1 vCPU, 1 GB of memory or 10 GB of NVMe storage. A plan's price is the base plus its units, and you can add capacity one unit at a time.</p>
+<div class="table-wrap">
+<table class="sheet">
+<caption>Price working, annual, AUD</caption>
+<thead><tr><th scope="col">Plan</th><th scope="col">vCPU</th><th scope="col">GB memory</th><th scope="col">&times;10 GB NVMe</th><th scope="col">Units</th><th scope="col">Working</th><th scope="col">A&#36;/year</th></tr></thead>
+<tbody>
+${rows}
+</tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="sec">
+<div class="wrap two">
+<div>
+${p2}
+<ul class="ticks">
+<li>Operating system updates and security patches</li>
+<li>TLS certificates, issued and renewed</li>
+<li>Monitoring</li>
+<li>Daily backups</li>
+<li>Email support</li>
+<li>Mail set up with SPF, DKIM and DMARC</li>
+</ul>
+</div>
+<div>
+${p3}
+<table class="sheet compact">
+<tbody>
+<tr><th scope="row">Extra capacity<small>1 vCPU, 1 GB memory or 10 GB NVMe</small></th><td class="tot">A&#36;20/year each</td></tr>
+<tr><th scope="row">Hands-on support and Linux consulting<small>Over SSH or a call</small></th><td class="tot">A&#36;60/hour</td></tr>
+<tr><th scope="row">AI-assisted development<small>Sites, applications, scripts, automation</small></th><td class="tot">A&#36;120/hour</td></tr>
+<tr><th scope="row">Bulk storage, dedicated IPv4<small>On request</small></th><td class="tot">By quote</td></tr>
+<tr><th scope="row">Managed Debian VMs, or your existing VPS or Proxmox cluster<small>BinaryLane, Vultr, DigitalOcean</small></th><td class="tot">By quote</td></tr>
+</tbody>
+</table>
+<p class="after">Scope and cost are agreed before any work outside routine management.</p>
+</div>
+</div>
+</section>
+
+<section class="sec">
+<div class="wrap">
+<div class="callout">
+<p>To order, or to move an existing site and its mail, email <a href="${mailto}">${mail}</a> with what you run now. We'll confirm the right plan and agree the move before anything is charged.</p>
+</div>
+</div>
+</section>
+EOF
+write_page("/plans/", {title: "Plans: mixviu.au",
+  desc: "Four managed Linux container plans from A$79 a year: A$19 base plus A$20 per vCPU, GB of memory or 10 GB of NVMe. No GST. Daily backups included.",
+  body: $body})
+
+-- ---------------------------------------------------------------- platform
+$f1 = section_head("03.1", "The layers", "From the metal to your mailbox.")
+$f2 = section_head("03.2", "Operations", "People and agents, through the same commands.")
+$f3 = section_head("03.3", "Open source", "Read the code your hosting runs on.")
+$body = <<EOF
+<section class="page-top">
+<div class="wrap">
+<p class="kick">03 &middot; Platform</p>
+<h1>Platform</h1>
+<p class="lede">What your container runs on, layer by layer. No black boxes: the operating environment is open source, and the hypervisor is Proxmox.</p>
+</div>
+</section>
+
+<section class="sec">
+<div class="wrap">
+${f1}
+<div class="table-wrap">
+<table class="sheet layers">
+<thead><tr><th scope="col">Layer</th><th scope="col">What it is</th><th scope="col">What it means for you</th></tr></thead>
+<tbody>
+<tr><th scope="row">Servers</th><td>Hardware we run in Australia</td><td>Your data stays in the country.</td></tr>
+<tr><th scope="row">Hypervisor</th><td>Proxmox VE, one container per customer</td><td>Your own resources, kept apart from other customers.</td></tr>
+<tr><th scope="row">Backups</th><td>Proxmox Backup Server</td><td>Daily, deduplicated copies of your whole container.</td></tr>
+<tr><th scope="row">Services</th><td>MixViu's mixd: maild, webd, dnsd</td><td>Mail (SMTP, IMAP, JMAP), HTTPS websites and DNS from one maintained stack.</td></tr>
+<tr><th scope="row">Automation</th><td>Mix, MixViu's shell and language</td><td>Every service exposes its actions as data, so changes are scripted and repeatable.</td></tr>
+<tr><th scope="row">Network</th><td>IPv4 and IPv6</td><td>Both, by default.</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="sec band">
+<div class="wrap split">
+${f2}
+<div class="prose">
+<p>In MixViu every application lists its actions and runs them on request, over one message bus. A person at a keyboard, a script and an AI agent all go through the same door.</p>
+<p>That is how this hosting is run. Routine operations (updates, renewals, checks) are carried out with AI-assisted tools under the supervision of an experienced Linux engineer, and anything outside routine management is agreed with you first.</p>
+</div>
+</div>
+</section>
+
+<section class="sec">
+<div class="wrap split">
+${f3}
+<div class="prose">
+<p>MixViu is licensed MIT or Apache-2.0 and developed in public. The project lives at <a href="https://mixviu.ai">mixviu.ai</a>, and the source at <a href="https://github.com/mixviu/mixviu">github.com/mixviu/mixviu</a>.</p>
+<p>mixviu.ai is the project. mixviu.au, this site, is hosting on it, provided by RentaNet.</p>
+</div>
+</div>
+</section>
+EOF
+write_page("/platform/", {title: "Platform: mixviu.au",
+  desc: "How mixviu.au hosting fits together: Proxmox VE containers and backups, the open-source MixViu stack for mail, web and DNS, and operations run through the same commands by people and AI agents.",
+  body: $body})
+
+-- ---------------------------------------------------------------- contact
+$body = <<EOF
+<section class="page-top">
+<div class="wrap">
+<p class="kick">04 &middot; Contact</p>
+<h1>Contact</h1>
+<p class="lede">Questions, orders and moving an existing site all start the same way: write to us.</p>
+</div>
+</section>
+
+<section class="sec">
+<div class="wrap">
+<dl class="card-sheet">
+<div><dt>Email</dt><dd><a href="${mailto}">${mail}</a></dd></div>
+<div><dt>Phone</dt><dd>${phone}</dd></div>
+<div><dt>Hours</dt><dd>10am to 6pm AEST, seven days</dd></div>
+<div><dt>Provider</dt><dd>RentaNet, Gold Coast, Queensland</dd></div>
+<div><dt>ABN</dt><dd><a href="${abn_url}" rel="noreferrer noopener">69 851 855 459</a></dd></div>
+<div><dt>Existing clients</dt><dd><a href="https://my.spiderweb.com.au">Client portal</a></dd></div>
+</dl>
+<p class="after">Quick questions by email or phone are free. Hands-on help is A&#36;60 an hour, agreed before we start.</p>
+</div>
+</section>
+EOF
+write_page("/contact/", {title: "Contact: mixviu.au",
+  desc: "Contact mixviu.au: email mc@mixviu.au or call 0419 530 037, 10am to 6pm AEST, seven days. Provided by RentaNet, ABN 69 851 855 459.",
+  body: $body})
+
+-- ---------------------------------------------------------------- sitemap
+$smap = ""
+for $u in $urls
+  $smap = $smap .. "<url><loc>" .. $site .. $u .. "</loc><lastmod>" .. $today .. "</lastmod></url>\n"
+end
+write_file($dist .. "/sitemap.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n" .. $smap .. "</urlset>\n")
+
+print("built " .. len($urls) .. " pages into " .. $dist)
